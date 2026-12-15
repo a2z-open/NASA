@@ -33,7 +33,7 @@ from api.chunks import router as chunks_router
 from api.discovery import router as discovery_router
 from pipeline import ephem
 from pipeline.archive import SkyPosition, is_reserved, load_reservation, near_barnard, reserved_observation, write_json
-from pipeline.astrometry import CoordinateError, mjd_to_iso, parse_dec, parse_position, parse_ra, propagate, to_tangent
+from pipeline.astrometry import CoordinateError, mjd_to_iso, parse_dec, parse_position, parse_ra, propagate
 from pipeline.spherex import CACHE, RELEASES, ROOT, ArchiveUnavailable, fetch_cutout, field_key, group_visits, search
 from pipeline.targets import ORDER, TARGETS
 
@@ -273,17 +273,22 @@ async def create_field(request: Request):
     if not 2.0 <= fov <= 30.0:
         raise HTTPException(400, 'Field of view must be between 2 and 30 arcmin.')
     max_frames = int(min(max(int(_number(body.get('max_frames'), 24, 'max_frames')), 4), 48))
-    wmin = body.get('wavelength_min_um')
-    wmax = body.get('wavelength_max_um')
+    wmin = _number(body.get('wavelength_min_um'), None, 'wavelength_min_um')
+    wmax = _number(body.get('wavelength_max_um'), None, 'wavelength_max_um')
+    windowed = wmin is not None and wmax is not None      # the same test choose_products() applies
+    if windowed and not 0 <= wmin <= wmax:
+        raise HTTPException(400, 'wavelength_min_um must be zero or more and no larger than wavelength_max_um.')
     # Curated target nearby? Re-use its cache.
     for slug in ORDER:
         p = DATA / slug / 'field.json'
         if p.exists():
             f = read_json(p)
-            xi, eta = to_tangent(ra, dec, f['ra'], f['dec'])
-            if math.hypot(float(xi), float(eta)) < 30 and abs(fov - f['fov_arcmin']) < 0.5:
+            # True angular separation: a tangent-plane offset is also ~0 at the point 180 degrees away.
+            sep = SkyPosition(ra, dec).skycoord().separation(SkyPosition(f['ra'], f['dec']).skycoord()).arcsec
+            if sep < 30 and abs(fov - f['fov_arcmin']) < 0.5:
                 return {'field_id': slug, 'status': 'ready', 'job_id': None}
-    fid = field_key(ra, dec, fov) + (f'_w{float(wmin):.2f}-{float(wmax):.2f}' if wmin and wmax else '') + f'_n{max_frames}'
+    # No '-' in the id: field_path() and the frame route only accept [\w.].
+    fid = field_key(ra, dec, fov) + (f'_w{wmin:.2f}_{wmax:.2f}' if windowed else '') + f'_n{max_frames}'
     fp = FIELDS / fid / 'field.json'
     with _jobs_lock:
         running = next((j for j in _jobs.values() if j['result_id'] == fid and j['status'] in ('queued', 'running')), None)
@@ -563,8 +568,9 @@ async def create_investigation(request: Request):
     # Clicking on a curated target opens its precomputed investigation.
     if fid in TARGETS:
         inv = read_json(DATA / fid / 'investigation.json')
-        xi, eta = to_tangent(ra, dec, inv['source']['ra'], inv['source']['dec'])
-        if math.hypot(float(xi), float(eta)) < 12:
+        # True angular separation, as in create_field: a tangent-plane offset is also ~0 at the point 180 degrees away.
+        sep = SkyPosition(ra, dec).skycoord().separation(SkyPosition(inv['source']['ra'], inv['source']['dec']).skycoord()).arcsec
+        if sep < 12:
             return {'investigation_id': fid, 'status': 'ready', 'job_id': None}
     inv_id = 'i' + hashlib.sha256(f'{fid}|{ra:.5f}|{dec:.5f}|v1'.encode()).hexdigest()[:12]
     ip = INVESTIGATIONS / f'{inv_id}.json'
