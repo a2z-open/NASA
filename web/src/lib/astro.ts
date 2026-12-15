@@ -33,8 +33,14 @@ export function parseRA(text: string): number {
     const p = sexagesimalParts(s);
     if (!p || p[0] < 0) throw new Error(`Could not read right ascension “${text.trim()}”.`);
     const [h, m, sec = 0] = p;
-    if (h >= 24 || m >= 60 || sec >= 60) throw new Error('Right ascension must be below 24h with minutes and seconds below 60.');
-    deg = (h + m / 60 + sec / 3600) * 15;
+    if (/[d°]/i.test(s)) {
+      // Written with degree units ("10d30m00s", "10°30′00″"): degrees, not hours, as the API reads it.
+      if (m >= 60 || sec >= 60) throw new Error('Right ascension minutes and seconds must be below 60.');
+      deg = h + m / 60 + sec / 3600;
+    } else {
+      if (h >= 24 || m >= 60 || sec >= 60) throw new Error('Right ascension must be below 24h with minutes and seconds below 60.');
+      deg = (h + m / 60 + sec / 3600) * 15;
+    }
   }
   if (!Number.isFinite(deg) || deg < 0 || deg > 360) throw new Error('Right ascension must be between 0° and 360° (0h–24h).');
   return deg === 360 ? 0 : deg;
