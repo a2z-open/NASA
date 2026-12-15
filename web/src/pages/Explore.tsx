@@ -114,11 +114,15 @@ export function Explore() {
   const field = data?.field_id === fieldId ? data : null;
 
   const idle = !targetSlug && !fieldParam && !raParam;
+  // The same view without embed=1, wherever that parameter sits in the query.
+  const fullQuery = new URLSearchParams(search);
+  fullQuery.delete('embed');
+  const fullHref = window.location.pathname + (fullQuery.toString() ? `?${fullQuery.toString()}` : '');
 
   return (
     <div className={`e xp${embed ? ' xp--embed' : ''}`}>
       {!embed && <Header />}
-      {embed && <a className="embed-link" href={window.location.pathname + window.location.search.replace(/[?&]embed=1/, '')} target="_blank" rel="noreferrer">Open in Aiges ↗</a>}
+      {embed && <a className="embed-link" href={fullHref} target="_blank" rel="noreferrer">Open in Aiges ↗</a>}
       {idle ? <ExploreIdle targets={targets} /> : (
         <ExploreWorkspace
           key={liveKey ?? fieldId ?? 'pending'}
@@ -472,8 +476,10 @@ function ExploreWorkspace({ field, fieldError, target, params, invParam, pending
   const epochForHint = current?.mjd ?? allFrames[0]?.mjd ?? null;
   const targetHere = target && epochForHint != null ? targetPosition(target, epochForHint) : null;
 
+  const pickSeq = useRef(0);   // a later pick, or closing the panel, supersedes a request still in flight
   const pick = useCallback(async (p: SkyPoint) => {
     if (!field || !grid || state === 'processing' || state === 'failed') return;
+    const seq = ++pickSeq.current;
     setSelected(p);
     setInvError(null);
     // Near the curated target? open its precomputed investigation.
@@ -484,8 +490,9 @@ function ExploreWorkspace({ field, fieldError, target, params, invParam, pending
     }
     try {
       const r = await api.createInvestigation({ field_id: field.field_id, ra: p.ra, dec: p.dec });
-      setInvId(r.investigation_id);
+      if (seq === pickSeq.current) setInvId(r.investigation_id);
     } catch (err) {
+      if (seq !== pickSeq.current) return;
       setInvError((err as Error).message);
       setInvId(null);
     }
@@ -507,7 +514,7 @@ function ExploreWorkspace({ field, fieldError, target, params, invParam, pending
       else if (e.key === '+' || e.key === '=') canvasRef.current?.zoom(1.25);
       else if (e.key === '-') canvasRef.current?.zoom(0.8);
       else if (e.key === '0') canvasRef.current?.resetView();
-      else if (e.key === 'Escape') setInvId(null);
+      else if (e.key === 'Escape') { pickSeq.current++; setInvId(null); }
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -609,7 +616,7 @@ function ExploreWorkspace({ field, fieldError, target, params, invParam, pending
   const showPill = state !== 'cached' && state !== 'live' && state !== 'ready' && state !== 'processing';   // loading shows its own progress on the image
   const pairMode = mode === 'blink' || mode === 'difference';
   const tapLine = target && field?.kind === 'curated' ? `Tap the ring to measure ${target.title}.` : 'Tap any dot to measure it.';
-  const closeMeasure = () => { setInvId(null); setInvError(null); };
+  const closeMeasure = () => { pickSeq.current++; setInvId(null); setInvError(null); };
 
   return (
     <main id="main" className={`xp-ws${invId || invError ? ' xp-ws--inv' : ''}`}>
