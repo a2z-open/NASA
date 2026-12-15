@@ -222,14 +222,21 @@ def _streaks_from(sa: np.ndarray, sb: np.ndarray, w: int, h: int) -> list[dict]:
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
-    levels = []
+    path = OUT / 'levels.json'
+    old = {lv['id']: lv for lv in json.loads(path.read_text())} if path.is_file() else {}
+    levels, skipped = [], []
     for spec in LEVELS:
         try:
             levels.append(build(*spec))
             print('built', spec[0], levels[-1]['moved_arcsec'], 'arcsec in', levels[-1]['hours'], 'h; distance', levels[-1]['distance_au'])
         except Exception as error:  # noqa: BLE001
+            skipped.append(spec[0])
+            if spec[0] in old:                  # a level that could not be rebuilt keeps its last good record
+                levels.append(old[spec[0]])
             print('skipped', spec[0], type(error).__name__, error)
-    (OUT / 'levels.json').write_text(json.dumps(levels, indent=1))
+    path.write_text(json.dumps(levels, indent=1))
+    if skipped:
+        raise SystemExit(f"not rebuilt: {', '.join(skipped)} (existing levels kept)")
 
 
 if __name__ == '__main__':
