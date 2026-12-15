@@ -9,6 +9,17 @@ export function navigate(to: string, { replace = false } = {}) {
   if (!replace && !window.location.hash) window.scrollTo({ top: 0 });
 }
 
+/** Scroll to the element a #hash names as soon as it exists. Sections that fetch their own data (/hunt#cs-h) are not in the page on the first frame. */
+export function scrollToHash(hash: string, frames = 300) {
+  const id = hash.slice(1);
+  let frame = requestAnimationFrame(function seek() {
+    const el = document.getElementById(id);
+    if (el) el.scrollIntoView();
+    else if (--frames > 0) frame = requestAnimationFrame(seek);
+  });
+  return () => cancelAnimationFrame(frame);
+}
+
 /** Update the query string without creating history entries (keeps share links current). */
 export function replaceQuery(params: Record<string, string | number | null | undefined>) {
   const url = new URL(window.location.href);
