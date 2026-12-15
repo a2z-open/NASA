@@ -563,7 +563,8 @@ def _binned(wave, flux, err) -> list[dict]:
 def apply(log=print) -> dict:
     import joblib
     from validation import ledger
-    ledger.locked('coldspec:protocol', OUT / 'protocol.json')            # refuses to run if the lock is missing or changed
+    for name in ('protocol.json', 'model.joblib', 'objects.json', 'spectra.npz'):
+        ledger.locked('coldspec:protocol', OUT / name)                     # refuses to run if the lock is missing or anything in it changed
     proto = json.loads((OUT / 'protocol.json').read_text())
     m = joblib.load(OUT / 'model.joblib')
     rows, spec = load()
