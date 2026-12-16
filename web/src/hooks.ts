@@ -62,34 +62,36 @@ export function useField(fieldId: string | null, jobId?: string): Loadable<Field
 const invCache = new Map<string, Investigation>();
 
 export function useInvestigation(id: string | null): Loadable<Investigation> {
-  const [state, setState] = useState<Loadable<Investigation>>({ data: id ? invCache.get(id) ?? null : null, error: null, loading: !!id });
+  const [state, setState] = useState<Loadable<Investigation> & { forId: string | null }>({ forId: id, data: id ? invCache.get(id) ?? null : null, error: null, loading: !!id });
   useEffect(() => {
-    if (!id) { setState({ data: null, error: null, loading: false }); return; }
+    if (!id) { setState({ forId: id, data: null, error: null, loading: false }); return; }
     let alive = true;
     let timer: number | undefined;
     const cached = invCache.get(id);
-    if (cached && cached.status !== 'processing') { setState({ data: cached, error: null, loading: false }); return; }
-    setState(s => ({ ...s, loading: true, error: null }));
+    if (cached && cached.status !== 'processing') { setState({ forId: id, data: cached, error: null, loading: false }); return; }
+    // Keep what is shown only if it belongs to this id: another source's result must not appear under a new pick.
+    setState(s => ({ forId: id, data: s.forId === id ? s.data : null, error: null, loading: true }));
     let misses = 0;
     async function poll() {
       try {
         const inv = await api.investigation(id!);
         if (!alive) return;
-        setState({ data: inv, error: null, loading: false });
+        setState({ forId: id, data: inv, error: null, loading: false });
         if (inv.status === 'processing') timer = window.setTimeout(poll, 1500);
-        else invCache.set(id!, inv);
+        else if (inv.status !== 'failed') invCache.set(id!, inv);   // a failed measurement can be retried under the same id
       } catch (err) {
         if (!alive) return;
         const e = err as ApiError;
         // A freshly queued investigation may 404 for a moment
         if (e.status === 404 && ++misses <= 6) { timer = window.setTimeout(poll, 1500); return; }
-        setState({ data: null, error: e.status === 404 ? 'This measurement does not exist. It may have been removed, or the link is wrong.' : e.message, loading: false });
+        setState({ forId: id, data: null, error: e.status === 404 ? 'This measurement does not exist. It may have been removed, or the link is wrong.' : e.message, loading: false });
       }
     }
     poll();
     return () => { alive = false; window.clearTimeout(timer); };
   }, [id]);
-  return state;
+  // The render that switches id runs before the effect above does.
+  return state.forId === id ? state : { data: id ? invCache.get(id) ?? null : null, error: null, loading: !!id };
 }
 
 export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]): Loadable<T> {

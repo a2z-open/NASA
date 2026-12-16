@@ -426,8 +426,10 @@ def _references(log=print) -> list[dict]:
             if ra is None or dec is None or not sp:
                 continue
             v = _num(sp)
-            if key == 'kirkpatrick2021' and v is not None:          # that table codes types as numbers: L0 = 0, T0 = 10, Y0 = 20
-                sp = f"{'LTY'[min(int(v // 10), 2)]}{v % 10:g}"
+            if key == 'kirkpatrick2021' and v is not None:          # that table codes types as numbers: M9 = -1, L0 = 0, T0 = 10, Y0 = 20
+                if v < -10:
+                    continue
+                sp = f"{'MLTY'[min(int((v + 10) // 10), 3)]}{(v + 10) % 10:g}"
             out.append({'ra': ra, 'dec': dec, 'name': r[name_col], 'sp': sp, 'cite': cite})
             n += 1
         log(f'  reference {key}: {n} typed objects')

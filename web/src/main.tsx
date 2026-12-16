@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import './styles.css';
 import './theme.css';
 import { startReveal } from './reveal.ts';
-import { useLocation, Link } from './router.tsx';
+import { useLocation, Link, scrollToHash } from './router.tsx';
 import { Home } from './pages/Home.tsx';
 import { Explore } from './pages/Explore.tsx';
 import { InvestigationPage } from './pages/InvestigationPage.tsx';
@@ -54,8 +54,7 @@ function App() {
     const key = detail ? `/${detail[1]}` : path;
     document.title = TITLES[key] ?? 'Aiges';
     if (!hash) return;
-    const frame = requestAnimationFrame(() => document.getElementById(hash.slice(1))?.scrollIntoView());
-    return () => cancelAnimationFrame(frame);
+    return scrollToHash(hash);
   }, [path, hash]);
   if (path === '/') return <Home />;
   if (path === '/explore') return <Explore />;

@@ -23,7 +23,7 @@ from .investigate import measure_epochs, track_from_catalog, track_from_fit, tra
 from .measure import gaia_field, reference_candidates
 from .motion import fit_motion
 from .investigate import usable_positions
-from .spherex import CACHE, RELEASES, ROOT, load_observation
+from .spherex import CACHE, RELEASES, ROOT, VISIT_GAP_DAYS, load_observation
 from .targets import ORDER, TARGETS
 
 DATA = ROOT / 'data' / 'targets'
@@ -154,8 +154,9 @@ def build(slug, *, workers=8, reuse=False):
         track_note = f'catalogue track ({t.astrometry.source})'
     if len(used) >= 10:
         mjd = [r['mjd'] for r in used]
+        n_vis = 1 + int(np.sum(np.diff(np.sort(mjd)) > VISIT_GAP_DAYS))      # real visits, grouped as spherex.group_visits
         f = fit_motion(mjd, [r['position']['ra'] for r in used], [r['position']['dec'] for r in used],
-                       [r['position']['sigma_arcsec'] for r in used], model='linear_parallax' if len({round(m / 60) for m in mjd}) >= 3 else 'linear')
+                       [r['position']['sigma_arcsec'] for r in used], model='linear_parallax' if n_vis >= 3 else 'linear')
         pm = math.hypot(f.params.get('pmra', 0), f.params.get('pmdec', 0)) * 1000
         if pm > 50:   # follow the SPHEREx-measured track for photometry (independent of the catalogue)
             sp_track = track_from_fit(f)

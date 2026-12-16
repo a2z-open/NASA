@@ -26,7 +26,7 @@ from pipeline.analysis import MIN_POSITIONS, MOTION_PM_SNR, MOTION_SIGMA, VAR_MI
 from pipeline.investigate import SNR_POSITION_MIN, measure_epochs, usable_positions
 from pipeline.measure import GAIA_EPOCH_MJD, reference_candidates
 from pipeline.motion import fit_motion, motion_significance
-from pipeline.spherex import CACHE, ROOT
+from pipeline.spherex import CACHE, ROOT, VISIT_GAP_DAYS
 from pipeline.targets import ORDER, TARGETS, VALIDATION_EXTRA
 
 DATA = ROOT / 'data' / 'targets'
@@ -131,7 +131,7 @@ def control_job(args):
     dec = [r['position']['dec'] for r in u]
     sig = [r['position']['sigma_arcsec'] for r in u]
     st = fit_motion(mjd, ra, dec, sig, model='stationary')
-    n_vis = len({round(m / 60) for m in mjd})
+    n_vis = 1 + int(np.sum(np.diff(np.sort(mjd)) > VISIT_GAP_DAYS))      # real visits, grouped as pipeline.spherex.group_visits
     mv = fit_motion(mjd, ra, dec, sig, model='linear_parallax' if n_vis >= 3 and len(u) >= 10 else 'linear', ra_ref=st.ra_ref, dec_ref=st.dec_ref)
     s = motion_significance(st, mv)
     summ = mv.summary()

@@ -234,7 +234,10 @@ def tracklets(dets: list[dict], *, rate_max: float = RATE_MAX_ARCSEC_DAY, n_min:
     if n < n_min:
         return []
     t = np.array([d['mjd'] for d in dets])
-    ra0, dec0 = float(np.median([d['ra'] for d in dets])), float(np.median([d['dec'] for d in dets]))
+    ra = np.array([d['ra'] for d in dets])
+    # median RA taken relative to one detection, so a field that straddles RA 0/360 does not get a centre near 180
+    ra0 = float((ra[0] + np.median((ra - ra[0] + 180.0) % 360.0 - 180.0)) % 360.0)
+    dec0 = float(np.median([d['dec'] for d in dets]))
     x, y = _local_xy([d['ra'] for d in dets], [d['dec'] for d in dets], ra0, dec0)
     sig = np.array([d['sigma_arcsec'] for d in dets])
     exp = np.array([hash(d['obs_id'] or d['product_id']) for d in dets])

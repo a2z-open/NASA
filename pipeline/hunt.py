@@ -640,8 +640,8 @@ def stack_motion(o):
     x = np.asarray(o['knots_x']) * GRID_ARCSEC
     y = np.asarray(o['knots_y']) * GRID_ARCSEC
     s = np.hypot(np.asarray(o['knot_sigma']), 0.5)      # 0.5" covers unmodelled parallax
-    ty = (t - t.mean()) / JULIAN_YEAR_DAYS
     w = 1 / s ** 2
+    ty = (t - np.average(t, weights=w)) / JULIAN_YEAR_DAYS   # centre on the weighted mean, like x and y below
     sxx = np.sum(w * ty ** 2)
     vx, vy = np.sum(w * ty * (x - np.average(x, weights=w))) / sxx, np.sum(w * ty * (y - np.average(y, weights=w))) / sxx
     verr = 1 / math.sqrt(sxx)

@@ -37,6 +37,9 @@ function Experiment({ e }: { e: LabExperiment }) {
   const pe = evals.primary;
   const pred = e.predicted_at_mean_epoch;
   const canReveal = !!R;
+  // The catalogue comparison is only a Gaia DR3 one for targets whose locked catalogue entry is from Gaia.
+  const gaia = /^Gaia\b/i.test(P?.target?.catalogue ?? '');
+  const catalogLabel = gaia ? 'Gaia DR3 propagation' : 'Catalogue propagation';
 
   return (
     <section className="exp" aria-labelledby={`exp-${e.id}`}>
@@ -98,7 +101,7 @@ function Experiment({ e }: { e: LabExperiment }) {
                       cov={[[pred.cov_arcsec2[0][0] + (pe.measurement_sigma_arcsec ?? 0) ** 2, pred.cov_arcsec2[0][1]], [pred.cov_arcsec2[1][0], pred.cov_arcsec2[1][1] + (pe.measurement_sigma_arcsec ?? 0) ** 2]]}
                       nsigma={Math.sqrt(11.83)}
                       measurementSigma={pe.measurement_sigma_arcsec ?? null}
-                      points={residualPoints(evals)}
+                      points={residualPoints(evals, catalogLabel)}
                     />
                   )}
                   <p className="small dim">Origin = locked SPHEREx-only prediction. Ellipses use prediction + measurement covariance. Squares show where the other locked predictions put the source.</p>
@@ -113,7 +116,7 @@ function Experiment({ e }: { e: LabExperiment }) {
                   {[
                     ['primary', 'SPHEREx-only motion + parallax', 'independent'],
                     ['catalog_parallax', 'SPHEREx motion, catalogue parallax', 'catalogue-assisted'],
-                    ['catalog_full', 'Gaia DR3 propagation', 'catalogue-assisted'],
+                    ['catalog_full', catalogLabel, 'catalogue-assisted'],
                     ['stationary_null', '“Stays here”', 'null'],
                   ].map(([k, label, kind]) => {
                     const v = evals[k];
@@ -129,7 +132,9 @@ function Experiment({ e }: { e: LabExperiment }) {
                   })}
                 </tbody>
               </table>
-              <p className="small">The Gaia DR3 propagation misses by {num(evals.catalog_full?.residual_arcsec, 2)}″ with only its tiny formal errors. Epsilon Indi B is an unresolved brown-dwarf binary (Gaia RUWE 4.3): its light centre moves with the orbit and differs between Gaia's optical band and SPHEREx's infrared, so a catalogue position is not a substitute for measuring the source in the same instrument.</p>
+              {e.target === 'epsilon-indi-b'
+                ? <p className="small">The Gaia DR3 propagation misses by {num(evals.catalog_full?.residual_arcsec, 2)}″ with only its tiny formal errors. Epsilon Indi B is an unresolved brown-dwarf binary (Gaia RUWE 4.3): its light centre moves with the orbit and differs between Gaia's optical band and SPHEREx's infrared, so a catalogue position is not a substitute for measuring the source in the same instrument.</p>
+                : <p className="small">The {gaia ? 'Gaia DR3' : 'catalogue'} propagation misses by {num(evals.catalog_full?.residual_arcsec, 2)}″.</p>}
               </details>
               <details className="more">
                 <summary>Protocol and disclosures</summary>
@@ -167,7 +172,7 @@ function Experiment({ e }: { e: LabExperiment }) {
             <div className="criterion">
               <p className="eyebrow">Pre-registered criterion (verbatim)</p>
               <blockquote>{crit ?? NA}</blockquote>
-              <p className="small dim">Comparison predictions were locked at the same time: SPHEREx motion with catalogue parallax, full Gaia DR3 propagation (catalogue-assisted), and “stays here” (stationary null).</p>
+              <p className="small dim">Comparison predictions were locked at the same time: SPHEREx motion with catalogue parallax, full {gaia ? 'Gaia DR3' : 'catalogue'} propagation (catalogue-assisted), and “stays here” (stationary null).</p>
             </div>
         </div>
       </details>
@@ -176,7 +181,7 @@ function Experiment({ e }: { e: LabExperiment }) {
   );
 }
 
-function residualPoints(evals: Record<string, any>): ResidualPoint[] {
+function residualPoints(evals: Record<string, any>, catalogLabel: string): ResidualPoint[] {
   const p = evals.primary;
   if (!p) return [];
   const r0 = p.mean_residual_arcsec;
@@ -187,7 +192,7 @@ function residualPoints(evals: Record<string, any>): ResidualPoint[] {
     // model position relative to primary = r_primary - r_model
     pts.push({ dx: r0.dra_cosdec - v.mean_residual_arcsec.dra_cosdec, dy: r0.ddec - v.mean_residual_arcsec.ddec, label, color, kind: 'model' });
   };
-  add('catalog_full', 'Gaia DR3 propagation', '#8fb4ff');
+  add('catalog_full', catalogLabel, '#8fb4ff');
   add('stationary_null', '“stays here”', '#ff8a7a');
   return pts;
 }
@@ -299,7 +304,7 @@ function RevealSky({ e }: { e: LabExperiment }) {
         <button className="button button--ghost button--small" onClick={() => sky.current?.resetView()}>Fit</button>
       </div>
       <p className="small"><span style={{ color: '#f5f5f7' }}>White ellipse</span>: locked prediction, 3.4σ region drawn 30× larger than true size; dashed line: fitted model (training) and its extrapolation; <span style={{ color: '#5fd4a8' }}>green dot</span>: measured held-out position; <span style={{ color: '#ff8a7a' }}>red diamond</span>: “stays here”.</p>
-      <p className="small dim">The source moves about {num(e.result?.evaluations?.stationary_null?.residual_arcsec, 1)}″ between these visits — a third of a 6.15″ pixel. Ctrl/⌘ + scroll or the zoom buttons to zoom in on the source.</p>
+      <p className="small dim">The source moves about {num(e.result?.evaluations?.stationary_null?.residual_arcsec, 1)}″ between these visits — {num(((e.result?.evaluations?.stationary_null?.residual_arcsec ?? NaN) / 6.15) * 100, 0)}% of a 6.15″ pixel. Ctrl/⌘ + scroll or the zoom buttons to zoom in on the source.</p>
     </div>
   );
 }
