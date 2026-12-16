@@ -669,7 +669,7 @@ def cross(log=print) -> dict:
                    ('the track direction at this patch.' if FIELD_ID == 'p9-074+16' else 'the direction of the track near RA 60-90 deg projected here (an approximation, disclosed).')}
     for r in rows:
         seen = [o for o in r['other_visits'] if o.get('checkable') and o['max_snr_there'] is not None and o['max_snr_there'] >= 5
-                and (o['chance_of_as_much'] or 1) < 0.05]
+                and o['chance_of_as_much'] is not None and o['chance_of_as_much'] < 0.05]
         tried = [o for o in r['other_visits'] if o.get('checkable')]
         r['verdict'] = ('seen again: needs a third look before anything is said' if seen else
                         'not seen where it must be: not a planet' if tried else 'cannot be checked with these photos')
